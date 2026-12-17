@@ -20,16 +20,16 @@ namespace daikin_rotex_can {
 class ManifestAction : public api::UserServiceDescriptor {
 public:
     ManifestAction(const char* name, std::vector<const char*> pages)
-    : m_name(name)
-    , m_pages(std::move(pages))
-    , m_key(fnv1_hash(name)) {
+    : api::UserServiceDescriptor(fnv1_hash(name))
+    , m_name(name)
+    , m_pages(std::move(pages)) {
     }
 
     api::ListEntitiesServicesResponse encode_list_service_response() override {
         api::ListEntitiesServicesResponse msg;
         // StringRef up to 2026.10, ProgmemStringRef from 2026.11: both are constructible from a StringRef
         msg.name = decltype(msg.name)(StringRef(m_name));
-        msg.key = m_key;
+        msg.key = this->key_;
         msg.supports_response = api::enums::SUPPORTS_RESPONSE_ONLY;
         msg.args.init(1);
         auto& arg = msg.args.emplace_back();
@@ -38,15 +38,9 @@ public:
         return msg;
     }
 
-    // Called by clients without response support: nothing to do without a call id
-    bool execute_service(const api::ExecuteServiceRequest& req) override {
-        return req.key == m_key;
-    }
-
-    bool execute_service(const api::ExecuteServiceRequest& req, uint32_t action_call_id) override {
-        if (req.key != m_key) {
-            return false;
-        }
+    // ESPHome 2026.12: one execute_service(); the caller has already matched req.key and passes
+    // action_call_id 0 for clients without response support (nothing to answer then).
+    bool execute_service(const api::ExecuteServiceRequest& req, uint32_t action_call_id, bool /*return_response*/) override {
         if (action_call_id == 0) {
             return true;
         }
@@ -74,7 +68,6 @@ private:
 
     const char* m_name;
     std::vector<const char*> m_pages;
-    uint32_t m_key;
 };
 
 }  // namespace daikin_rotex_can
